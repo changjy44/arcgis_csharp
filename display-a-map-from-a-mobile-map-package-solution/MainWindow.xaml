@@ -12,6 +12,7 @@
         Title="MainWindow" Height="450" Width="800">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
         <DataTemplate x:Key="LayerVisibilityTemplate">
             <CheckBox IsChecked="{Binding IsVisible, Mode=TwoWay}"
                       IsEnabled="{Binding CanChangeVisibility}" Margin="0,3"
@@ -31,89 +32,102 @@
     </dxmvvm:Interaction.Behaviors>
 
     <Grid>
-        <esri:MapView x:Name="MapView" Map="{Binding Map}">
-            <esri:MapView.InteractionOptions>
-                <esriUi:MapViewInteractionOptions IsPanEnabled="True" IsZoomEnabled="True" />
-            </esri:MapView.InteractionOptions>
-            <dxmvvm:Interaction.Behaviors>
-                <local:MapNavigationService />
-                <dxmvvm:EventToCommand EventName="PreviewMouseRightButtonUp"
-                                       Command="{Binding IdentifyBuildingCommand}"
-                                       ModifierKeys="{x:Static input:ModifierKeys.None}"
-                                       PassEventArgsToCommand="True">
-                    <dxmvvm:EventToCommand.EventArgsConverter>
-                        <local:MapClickPositionConverter />
-                    </dxmvvm:EventToCommand.EventArgsConverter>
-                </dxmvvm:EventToCommand>
-            </dxmvvm:Interaction.Behaviors>
-        </esri:MapView>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
 
-        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12">
-            <Button Content="+" Width="36" Height="36" FontSize="20"
-                    AutomationProperties.Name="Zoom in" ToolTip="Zoom in"
-                    Command="{Binding ZoomInCommand}" />
-            <Button Content="−" Width="36" Height="36" FontSize="20" Margin="0,4,0,0"
-                    AutomationProperties.Name="Zoom out" ToolTip="Zoom out"
-                    Command="{Binding ZoomOutCommand}" />
-        </StackPanel>
+        <Grid Grid.Column="0">
+            <esri:MapView Map="{Binding Map}">
+                <esri:MapView.InteractionOptions>
+                    <esriUi:MapViewInteractionOptions IsPanEnabled="True" IsZoomEnabled="True" />
+                </esri:MapView.InteractionOptions>
+                <dxmvvm:Interaction.Behaviors>
+                    <local:MapNavigationService />
+                    <dxmvvm:EventToCommand EventName="PreviewMouseRightButtonUp"
+                                           Command="{Binding IdentifyLayersCommand}"
+                                           ModifierKeys="{x:Static input:ModifierKeys.None}"
+                                           PassEventArgsToCommand="True">
+                        <dxmvvm:EventToCommand.EventArgsConverter>
+                            <local:MapClickPositionConverter />
+                        </dxmvvm:EventToCommand.EventArgsConverter>
+                    </dxmvvm:EventToCommand>
+                </dxmvvm:Interaction.Behaviors>
+            </esri:MapView>
 
-        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
-                Width="248" Padding="10,6" BorderThickness="1" CornerRadius="4"
-                Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
-                BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}">
-            <Expander Header="Layers">
-                <Expander.Style>
-                    <Style TargetType="Expander">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Map}" Value="{x:Null}">
-                                <Setter Property="IsEnabled" Value="False" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Expander.Style>
-                <ScrollViewer MaxHeight="280" Margin="0,8,0,0"
-                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel>
-                        <ItemsControl ItemsSource="{Binding Map.OperationalLayers}"
-                                      ItemTemplate="{StaticResource LayerVisibilityTemplate}" />
-                        <Separator Margin="0,5" />
-                        <TextBlock Text="Basemap" FontWeight="SemiBold" />
-                        <ItemsControl ItemsSource="{Binding Map.Basemap.BaseLayers}"
-                                      ItemTemplate="{StaticResource LayerVisibilityTemplate}" />
-                        <ItemsControl ItemsSource="{Binding Map.Basemap.ReferenceLayers}"
-                                      ItemTemplate="{StaticResource LayerVisibilityTemplate}" />
-                    </StackPanel>
-                </ScrollViewer>
-            </Expander>
-        </Border>
+            <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12">
+                <Button Content="+" Width="36" Height="36" FontSize="20"
+                        AutomationProperties.Name="Zoom in" ToolTip="Zoom in"
+                        Command="{Binding ZoomInCommand}" />
+                <Button Content="−" Width="36" Height="36" FontSize="20" Margin="0,4,0,0"
+                        AutomationProperties.Name="Zoom out" ToolTip="Zoom out"
+                        Command="{Binding ZoomOutCommand}" />
+            </StackPanel>
 
-        <Popup PlacementTarget="{Binding ElementName=MapView}" Placement="RelativePoint"
-               HorizontalOffset="{Binding BuildingPopupPosition.X}"
-               VerticalOffset="{Binding BuildingPopupPosition.Y}">
-            <Popup.Style>
-                <Style TargetType="Popup">
-                    <Setter Property="IsOpen" Value="True" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding BuildingPopup}" Value="{x:Null}">
-                            <Setter Property="IsOpen" Value="False" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Popup.Style>
-            <Border Width="340" MaxHeight="360" Padding="12" BorderThickness="1"
+            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
+                    Width="248" Padding="10,6" BorderThickness="1" CornerRadius="4"
                     Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
                     BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <Button DockPanel.Dock="Right" Content="Close" Padding="8,2"
-                                Command="{Binding CloseBuildingPopupCommand}" />
-                        <TextBlock Text="Building information" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" />
-                    </DockPanel>
-                    <esri:PopupViewer Popup="{Binding BuildingPopup}" />
-                </DockPanel>
+                <Expander Header="Layers">
+                    <Expander.Style>
+                        <Style TargetType="Expander">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Map}" Value="{x:Null}">
+                                    <Setter Property="IsEnabled" Value="False" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Expander.Style>
+                    <ScrollViewer MaxHeight="280" Margin="0,8,0,0"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <ItemsControl ItemsSource="{Binding Map.OperationalLayers}"
+                                          ItemTemplate="{StaticResource LayerVisibilityTemplate}" />
+                            <Separator Margin="0,5" />
+                            <TextBlock Text="Basemap" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding Map.Basemap.BaseLayers}"
+                                          ItemTemplate="{StaticResource LayerVisibilityTemplate}" />
+                            <ItemsControl ItemsSource="{Binding Map.Basemap.ReferenceLayers}"
+                                          ItemTemplate="{StaticResource LayerVisibilityTemplate}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Expander>
             </Border>
-        </Popup>
-    </Grid>
+        </Grid>
 
+        <Border Grid.Column="1" Width="340" Padding="12" BorderThickness="1,0,0,0"
+                Visibility="{Binding IsLayerDetailsOpen, Converter={StaticResource BooleanToVisibility}}"
+                Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right" Content="Close" Padding="8,2"
+                            Command="{Binding CloseLayerDetailsCommand}" />
+                    <TextBlock Text="Layer information" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding IdentifiedLayers}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Expander IsExpanded="True" Margin="0,0,0,8"
+                                          Visibility="{Binding Layer.IsVisible, Converter={StaticResource BooleanToVisibility}}">
+                                    <Expander.Header>
+                                        <TextBlock Text="{Binding Layer.Name}" TextWrapping="Wrap"
+                                                   FontWeight="SemiBold" MaxWidth="265" />
+                                    </Expander.Header>
+                                    <ItemsControl ItemsSource="{Binding Features}" Margin="4,4,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <esri:PopupViewer Popup="{Binding}" Margin="0,0,0,8" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
 </Window>

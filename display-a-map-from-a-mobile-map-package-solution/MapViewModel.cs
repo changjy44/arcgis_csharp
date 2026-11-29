@@ -12,57 +12,54 @@
 //   limitations under the License.
 
 using System;
-using System.ComponentModel;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using DevExpress.Mvvm;
+using Esri.ArcGISRuntime.Data;
 using Esri.ArcGISRuntime.Mapping;
 using Esri.ArcGISRuntime.Mapping.Popups;
 
 namespace DisplayAMapFromAMobileMapPackage
 {
+    public sealed record IdentifiedLayer(Layer Layer, IReadOnlyList<Popup> Features);
+
     public class MapViewModel : ViewModelBase
     {
         private const string MapFileName = "SMBuildings.mmpk";
         private const double ZoomStep = 2;
-        private static readonly string[] BuildingLayerNames =
-        {
-            "LARIAC6_BUILDINGS_2020",
-            "LARIAC5_BUILDINGS_DELETED_2020"
-        };
-
         private int _identifyRequest;
-        private FeatureLayer? _buildingPopupLayer;
 
         public MapViewModel()
         {
             LoadMapCommand = new AsyncCommand(LoadMapAsync, () => Map is null);
             ZoomInCommand = new AsyncCommand(() => ZoomAsync(1 / ZoomStep), CanZoom);
             ZoomOutCommand = new AsyncCommand(() => ZoomAsync(ZoomStep), CanZoom);
-            IdentifyBuildingCommand = new AsyncCommand<Point>(IdentifyBuildingAsync)
+            IdentifyLayersCommand = new AsyncCommand<Point>(IdentifyLayersAsync)
             {
                 AllowMultipleExecution = true
             };
-            CloseBuildingPopupCommand = new DelegateCommand(CloseBuildingPopup);
+            CloseLayerDetailsCommand = new DelegateCommand(CloseLayerDetails);
         }
 
         public AsyncCommand LoadMapCommand { get; }
         public AsyncCommand ZoomInCommand { get; }
         public AsyncCommand ZoomOutCommand { get; }
-        public AsyncCommand<Point> IdentifyBuildingCommand { get; }
-        public DelegateCommand CloseBuildingPopupCommand { get; }
+        public AsyncCommand<Point> IdentifyLayersCommand { get; }
+        public DelegateCommand CloseLayerDetailsCommand { get; }
 
-        public Popup? BuildingPopup
+        public IReadOnlyList<IdentifiedLayer> IdentifiedLayers
         {
-            get => GetValue<Popup?>();
+            get => GetValue<IReadOnlyList<IdentifiedLayer>>() ?? Array.Empty<IdentifiedLayer>();
             private set => SetValue(value);
         }
 
-        public Point BuildingPopupPosition
+        public bool IsLayerDetailsOpen
         {
-            get => GetValue<Point>();
+            get => GetValue<bool>();
             private set => SetValue(value);
         }
 
@@ -91,71 +88,67 @@ namespace DisplayAMapFromAMobileMapPackage
             }
         }
 
-        private async Task IdentifyBuildingAsync(Point position)
+        private async Task IdentifyLayersAsync(Point position)
         {
             if (Map is not { } map || GetService<IMapNavigationService>() is not { } mapViewService)
             {
                 return;
             }
 
-            CloseBuildingPopup();
-            int request = _identifyRequest;
+            int request = ++_identifyRequest;
+            IdentifiedLayers = Array.Empty<IdentifiedLayer>();
 
             try
             {
-                foreach (string layerName in BuildingLayerNames)
+                var results = await mapViewService.IdentifyLayersAsync(position);
+                if (request != _identifyRequest)
                 {
-                    var layer = map.OperationalLayers.OfType<FeatureLayer>()
-                        .FirstOrDefault(layer => layer.Name == layerName && layer.IsVisible);
-                    if (layer is null)
-                    {
-                        continue;
-                    }
+                    return;
+                }
 
-                    var popup = await mapViewService.IdentifyPopupAsync(layer, position);
-                    if (request != _identifyRequest)
+                var identifiedLayers = new List<IdentifiedLayer>();
+                foreach (var result in results)
+                {
+                    if (result.LayerContent is Layer layer && layer.IsVisible && map.OperationalLayers.Contains(layer))
                     {
-                        return;
-                    }
-
-                    if (popup is not null && layer.IsVisible)
-                    {
-                        _buildingPopupLayer = layer;
-                        layer.PropertyChanged += OnBuildingPopupLayerPropertyChanged;
-                        BuildingPopupPosition = position;
-                        BuildingPopup = popup;
-                        return;
+                        var features = GetFeatureDetails(result).ToArray();
+                        if (features.Length > 0)
+                        {
+                            identifiedLayers.Add(new IdentifiedLayer(layer, features));
+                        }
                     }
                 }
+
+                IdentifiedLayers = identifiedLayers;
+                IsLayerDetailsOpen = true;
             }
             catch (Exception error)
             {
                 if (request == _identifyRequest)
                 {
-                    GetService<IMessageBoxService>()?.ShowMessage(
-                        error.Message, "Could not read building information");
+                    GetService<IMessageBoxService>()?.ShowMessage(error.Message, "Could not identify map layers");
                 }
             }
         }
 
-        private void CloseBuildingPopup()
+        private static IEnumerable<Popup> GetFeatureDetails(IdentifyLayerResult result)
         {
-            _identifyRequest++;
-            if (_buildingPopupLayer is not null)
+            if (result.Error is { } error)
             {
-                _buildingPopupLayer.PropertyChanged -= OnBuildingPopupLayerPropertyChanged;
-                _buildingPopupLayer = null;
+                Trace.TraceWarning("Could not identify layer {0}: {1}", result.LayerContent.Name, error);
             }
 
-            BuildingPopup = null;
+            var features = result.Popups.Count > 0
+                ? result.Popups
+                : result.GeoElements.Select(Popup.FromGeoElement);
+            return features.Concat(result.SublayerResults.SelectMany(GetFeatureDetails));
         }
 
-        private void OnBuildingPopupLayerPropertyChanged(object? sender, PropertyChangedEventArgs args)
+        private void CloseLayerDetails()
         {
-            if (args.PropertyName == nameof(Layer.IsVisible) && _buildingPopupLayer?.IsVisible == false)
-            {
-                CloseBuildingPopup();
-            }
+            _identifyRequest++;
+            IsLayerDetailsOpen = false;
+            IdentifiedLayers = Array.Empty<IdentifiedLayer>();
         }
 
         private bool CanZoom() => Map is not null;

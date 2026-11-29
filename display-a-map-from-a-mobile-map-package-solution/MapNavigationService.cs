@@ -1,10 +1,10 @@
-using System.Linq;
+using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using DevExpress.Mvvm.UI;
-using Esri.ArcGISRuntime.Mapping;
-using Esri.ArcGISRuntime.Mapping.Popups;
+using Esri.ArcGISRuntime.Data;
 using Esri.ArcGISRuntime.UI.Controls;
 
 namespace DisplayAMapFromAMobileMapPackage
@@ -12,7 +12,7 @@ namespace DisplayAMapFromAMobileMapPackage
     public interface IMapNavigationService
     {
         Task ZoomAsync(double scaleMultiplier);
-        Task<Popup?> IdentifyPopupAsync(FeatureLayer layer, Point position);
+        Task<IReadOnlyList<IdentifyLayerResult>> IdentifyLayersAsync(Point position);
     }
 
     public class MapNavigationService : ServiceBase, IMapNavigationService
@@ -29,20 +29,11 @@ namespace DisplayAMapFromAMobileMapPackage
             }
         }
 
-        public async Task<Popup?> IdentifyPopupAsync(FeatureLayer layer, Point position)
+        public Task<IReadOnlyList<IdentifyLayerResult>> IdentifyLayersAsync(Point position)
         {
-            if (AssociatedObject is not MapView mapView || !double.IsFinite(mapView.MapScale))
-            {
-                return null;
-            }
-
-            var result = await mapView.IdentifyLayerAsync(layer, position, tolerance: 0, returnPopupsOnly: true);
-            if (result.Error is { } error)
-            {
-                throw error;
-            }
-
-            return result.Popups.FirstOrDefault();
+            return AssociatedObject is MapView mapView && double.IsFinite(mapView.MapScale)
+                ? mapView.IdentifyLayersAsync(position, tolerance: 0, returnPopupsOnly: false, maximumResultsPerLayer: -1)
+                : Task.FromResult<IReadOnlyList<IdentifyLayerResult>>(Array.Empty<IdentifyLayerResult>());
         }
     }
 
