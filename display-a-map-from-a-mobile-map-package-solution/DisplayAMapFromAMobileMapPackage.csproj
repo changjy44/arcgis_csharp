@@ -21,6 +21,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Keep the standalone XAML snippets and their stubs as reference files. -->
+    <Page Remove="UserControl1.xaml;Window1.xaml" />
+    <Compile Remove="UserControl1.xaml.cs;Window1.xaml.cs" />
+    <None Include="UserControl1.xaml;Window1.xaml;UserControl1.xaml.cs;Window1.xaml.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="DevExpressMvvm" Version="24.1.6" />
     <PackageReference Include="Esri.ArcGISRuntime.WPF" Version="200.8.2" />
     <PackageReference Include="Esri.ArcGISRuntime.Toolkit.WPF" Version="200.8.2" />
