@@ -25,7 +25,6 @@ publish/
 *.coveragexml
 
 # NuGet packages
-*.nupkg
 *.snupkg
 **/packages/*
 !**/packages/build/
