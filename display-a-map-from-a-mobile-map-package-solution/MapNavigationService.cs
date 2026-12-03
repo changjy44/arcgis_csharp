@@ -1,10 +1,8 @@
-using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using DevExpress.Mvvm.UI;
-using Esri.ArcGISRuntime.Data;
+using Esri.ArcGISRuntime.Geometry;
 using Esri.ArcGISRuntime.UI.Controls;
 
 namespace DisplayAMapFromAMobileMapPackage
@@ -12,7 +10,7 @@ namespace DisplayAMapFromAMobileMapPackage
     public interface IMapNavigationService
     {
         Task ZoomAsync(double scaleMultiplier);
-        Task<IReadOnlyList<IdentifyLayerResult>> IdentifyLayersAsync(Point position);
+        (MapPoint Location, double UnitsPerPixel)? GetMapLocation(Point position);
     }
 
     public class MapNavigationService : ServiceBase, IMapNavigationService
@@ -29,11 +27,16 @@ namespace DisplayAMapFromAMobileMapPackage
             }
         }
 
-        public Task<IReadOnlyList<IdentifyLayerResult>> IdentifyLayersAsync(Point position)
+        public (MapPoint Location, double UnitsPerPixel)? GetMapLocation(Point position)
         {
-            return AssociatedObject is MapView mapView && double.IsFinite(mapView.MapScale)
-                ? mapView.IdentifyLayersAsync(position, tolerance: 0, returnPopupsOnly: false, maximumResultsPerLayer: -1)
-                : Task.FromResult<IReadOnlyList<IdentifyLayerResult>>(Array.Empty<IdentifyLayerResult>());
+            if (AssociatedObject is MapView mapView &&
+                double.IsFinite(mapView.UnitsPerPixel) && mapView.UnitsPerPixel > 0 &&
+                mapView.ScreenToLocation(position) is { IsEmpty: false } location)
+            {
+                return (location, mapView.UnitsPerPixel);
+            }
+
+            return null;
         }
     }
 

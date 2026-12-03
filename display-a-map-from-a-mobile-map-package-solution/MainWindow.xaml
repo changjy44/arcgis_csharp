@@ -109,8 +109,7 @@
                     <ItemsControl ItemsSource="{Binding IdentifiedLayers}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Expander IsExpanded="True" Margin="0,0,0,8"
-                                          Visibility="{Binding Layer.IsVisible, Converter={StaticResource BooleanToVisibility}}">
+                                <Expander IsExpanded="True" Margin="0,0,0,8">
                                     <Expander.Header>
                                         <TextBlock Text="{Binding Layer.Name}" TextWrapping="Wrap"
                                                    FontWeight="SemiBold" MaxWidth="265" />

@@ -20,6 +20,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using DevExpress.Mvvm;
 using Esri.ArcGISRuntime.Data;
+using Esri.ArcGISRuntime.Geometry;
 using Esri.ArcGISRuntime.Mapping;
 using Esri.ArcGISRuntime.Mapping.Popups;
 
@@ -31,6 +32,7 @@ namespace DisplayAMapFromAMobileMapPackage
     {
         private const string MapFileName = "SMBuildings.mmpk";
         private const double ZoomStep = 2;
+        private const double LineAndPointTolerancePixels = 5;
         private int _identifyRequest;
 
         public MapViewModel()
@@ -90,7 +92,8 @@ namespace DisplayAMapFromAMobileMapPackage
 
         private async Task IdentifyLayersAsync(Point position)
         {
-            if (Map is not { } map || GetService<IMapNavigationService>() is not { } mapViewService)
+            if (Map is not { } map ||
+                GetService<IMapNavigationService>()?.GetMapLocation(position) is not { } click)
             {
                 return;
             }
@@ -100,26 +103,19 @@ namespace DisplayAMapFromAMobileMapPackage
 
             try
             {
-                var results = await mapViewService.IdentifyLayersAsync(position);
+                double tolerance = click.UnitsPerPixel * LineAndPointTolerancePixels;
+                var searchArea = new Envelope(
+                    click.Location.X - tolerance, click.Location.Y - tolerance,
+                    click.Location.X + tolerance, click.Location.Y + tolerance,
+                    click.Location.SpatialReference);
+                var matches = await Task.WhenAll(GetFeatureLayers(map.OperationalLayers).Select(
+                    layer => QueryLayerAsync(layer, click.Location, searchArea)));
                 if (request != _identifyRequest)
                 {
                     return;
                 }
 
-                var identifiedLayers = new List<IdentifiedLayer>();
-                foreach (var result in results)
-                {
-                    if (result.LayerContent is Layer layer && layer.IsVisible && map.OperationalLayers.Contains(layer))
-                    {
-                        var features = GetFeatureDetails(result).ToArray();
-                        if (features.Length > 0)
-                        {
-                            identifiedLayers.Add(new IdentifiedLayer(layer, features));
-                        }
-                    }
-                }
-
-                IdentifiedLayers = identifiedLayers;
+                IdentifiedLayers = matches.OfType<IdentifiedLayer>().ToArray();
                 IsLayerDetailsOpen = true;
             }
             catch (Exception error)
@@ -131,17 +127,58 @@ namespace DisplayAMapFromAMobileMapPackage
             }
         }
 
-        private static IEnumerable<Popup> GetFeatureDetails(IdentifyLayerResult result)
+        private static IEnumerable<FeatureLayer> GetFeatureLayers(IEnumerable<Layer> layers)
         {
-            if (result.Error is { } error)
+            foreach (var layer in layers.Reverse())
             {
-                Trace.TraceWarning("Could not identify layer {0}: {1}", result.LayerContent.Name, error);
+                if (layer is FeatureLayer featureLayer)
+                {
+                    yield return featureLayer;
+                }
+                else if (layer is GroupLayer group)
+                {
+                    foreach (var child in GetFeatureLayers(group.Layers))
+                    {
+                        yield return child;
+                    }
+                }
             }
+        }
 
-            var features = result.Popups.Count > 0
-                ? result.Popups
-                : result.GeoElements.Select(Popup.FromGeoElement);
-            return features.Concat(result.SublayerResults.SelectMany(GetFeatureDetails));
+        private static async Task<IdentifiedLayer?> QueryLayerAsync(
+            FeatureLayer layer, MapPoint location, Envelope searchArea)
+        {
+            try
+            {
+                await layer.LoadAsync();
+                if (layer.FeatureTable is not { HasGeometry: true, SpatialReference: { } spatialReference } table)
+                {
+                    return null;
+                }
+
+                Geometry geometry = table.GeometryType is GeometryType.Point or GeometryType.Multipoint or GeometryType.Polyline
+                    ? searchArea
+                    : location;
+                var parameters = new QueryParameters
+                {
+                    Geometry = GeometryEngine.Project(geometry, spatialReference),
+                    SpatialRelationship = SpatialRelationship.Intersects,
+                    WhereClause = string.IsNullOrWhiteSpace(layer.DefinitionExpression) ? "1=1" : layer.DefinitionExpression,
+                    ReturnGeometry = true
+                };
+                var result = await table.QueryFeaturesAsync(parameters);
+                var features = result.Select(feature => new Popup(feature, layer.PopupDefinition)
+                {
+                    UserInput = location
+                }).ToArray();
+
+                return features.Length > 0 ? new IdentifiedLayer(layer, features) : null;
+            }
+            catch (Exception error)
+            {
+                Trace.TraceWarning("Could not query layer {0}: {1}", layer.Name, error);
+                return null;
+            }
         }
 
         private void CloseLayerDetails()
